@@ -2,6 +2,19 @@
 
 Unfake trains EfficientNet-B0 to detect AI-generated images. It uses 224 Ã— 224 crops at native resolution to preserve fine detail. A high score alone cannot establish how an image was made.
 
+## Run the image checker
+
+Extract `efficientnet_b0_v3_native_best.pt` from your Kaggle run ZIP into `checkpoints/` at the repository root. Use the best weights file. The larger `latest.pt` is for resuming training.
+
+From the repository root, run
+
+```sh
+python -m pip install -e ".[web]"
+python -m uvicorn unfake.api:app
+```
+
+Open [Unfake](http://127.0.0.1:8000). The page checks for missing weights automatically. Choose a still image and select **Analyze image**. The model uses the center crop and a 0.5 cutoff. Uploads stay in memory.
+
 ## Train on Kaggle
 
 1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into Kaggle and select **GPU T4 ×2** with Internet access.
@@ -31,6 +44,6 @@ Save `latest.pt` outside the Kaggle session before shutting it down. For a new s
 Use Python 3.11 or newer in a virtual environment. Tests use synthetic images and require no dataset download.
 
 ```sh
-python -m pip install -e ".[test]"
+python -m pip install -e ".[web,test]"
 python -m pytest -q
 ```
