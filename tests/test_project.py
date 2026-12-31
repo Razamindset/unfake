@@ -61,6 +61,11 @@ def test_training_and_evaluation(tmp_path, monkeypatch, capsys):
     assert "Validation" in logs.err
     assert "Saved best checkpoint" in logs.out
     assert "Fine-tune epoch 1/1" in logs.err
+    saved_logs = (run / "progress.log").read_text(encoding="utf-8")
+    assert saved_logs == logs.out
+    assert saved_logs.index("waiting for the first batch") < saved_logs.index(
+        "batch 1/2"
+    )
     assert len(history) == 2
     splits = json.loads((run / "splits.json").read_text())
     assert [len(rows) for rows in splits.values()] == [15, 3, 2, 2]

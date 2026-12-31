@@ -9,7 +9,7 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
     roc_auc_score,
 )
-from tqdm.auto import tqdm
+from tqdm import tqdm
 
 from .dataset import make_loader, split_data
 from .model import NATIVE, load_model, parallelize

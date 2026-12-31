@@ -4,18 +4,21 @@ from pathlib import Path
 
 import torch
 from torch import nn
-from tqdm.auto import tqdm
+from tqdm import tqdm
 
 from .dataset import make_loader, split_data
 from .evaluate import metrics, predict
 from .model import NATIVE, UnfakeModel, parallelize
 
 
-def train_epoch(model, loader, optimizer, device, scaler, description):
+def train_epoch(model, loader, optimizer, device, scaler, description, log):
     total = torch.zeros((), device=device)
     seen = 0
+    log(f"{description} | waiting for the first batch")
     progress = tqdm(loader, desc=description, unit="batch", mininterval=1)
     for step, (images, labels) in enumerate(progress, 1):
+        if step == 1:
+            log(f"Loaded {len(images)} images | starting first training step")
         optimizer.zero_grad(set_to_none=True)
         logits = model(images)
         # Smooth the two targets to 0.05 and 0.95 to reduce overconfidence.
@@ -27,11 +30,14 @@ def train_epoch(model, loader, optimizer, device, scaler, description):
         total += loss.detach() * len(images)
         seen += len(images)
         if step == 1 or step % 10 == 0 or step == len(loader):
-            progress.set_postfix(loss=f"{total.item() / seen:.4f}", refresh=False)
+            loss_text = f"{total.item() / seen:.4f}"
+            progress.set_postfix(loss=loss_text, refresh=False)
+            if step == 1 or step % 100 == 0 or step == len(loader):
+                log(f"{description} | batch {step}/{len(loader)} | loss {loss_text}")
     return total.item() / seen
 
 
-def fit(base, loaders, device, checkpoint, warmup, epochs):
+def fit(base, loaders, device, checkpoint, warmup, epochs, log):
     model = parallelize(base, device)
     scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
     best = -1
@@ -56,27 +62,25 @@ def fit(base, loaders, device, checkpoint, warmup, epochs):
                 base.net.features.eval()  # Freeze batch statistics during warmup.
             description = f"{stage.capitalize()} epoch {epoch + 1}/{count}"
             loss = train_epoch(
-                model, loaders["train"], optimizer, device, scaler, description
+                model, loaders["train"], optimizer, device, scaler, description, log
             )
+            log("Validating...")
             scores = metrics(*predict(model, loaders["validation"]))
             history.append({"loss": loss, "stage": stage, **scores})
-            print(
+            log(
                 f"Validation AUC {scores['auc']:.4f} | accuracy {scores['accuracy']:.2%}",
-                flush=True,
             )
             if scores["auc"] > best:
                 best = scores["auc"]
                 torch.save(base.state_dict(), checkpoint)
-                print(f"Saved best checkpoint to {checkpoint}", flush=True)
+                log(f"Saved best checkpoint to {checkpoint}")
                 stale = 0
             else:
                 stale += 1
             if not frozen:
                 schedule.step()
                 if stale >= 3:
-                    print(
-                        "Early stopping after 3 epochs without improvement.", flush=True
-                    )
+                    log("Early stopping after 3 epochs without improvement.")
                     break
     return history
 
@@ -87,15 +91,21 @@ def train(data, output, *, batch_size=32, workers=2, warmup=3, epochs=10):
     if warmup < 0 or epochs < 1:
         raise ValueError("Use nonnegative warmup and at least one fine-tuning epoch.")
 
+    output.mkdir(parents=True, exist_ok=False)
+
+    def log(message):
+        print(message, flush=True)
+        with (output / "progress.log").open("a", encoding="utf-8") as stream:
+            stream.write(message + "\n")
+
     random.seed(42)
     torch.manual_seed(42)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Preparing dataset from {data} on {device}...", flush=True)
+    log(f"Preparing dataset from {data} on {device}...")
     splits = split_data(data)
-    print(
+    log(
         f"Training images {len(splits['train']):,} | validation images {len(splits['validation']):,}"
         f" | batch size {batch_size} | workers {workers}",
-        flush=True,
     )
     loaders = {
         name: make_loader(
@@ -104,7 +114,6 @@ def train(data, output, *, batch_size=32, workers=2, warmup=3, epochs=10):
         for name, rows in splits.items()
         if name in ("train", "validation")
     }
-    output.mkdir(parents=True, exist_ok=False)
     manifest = {
         name: [p.relative_to(data).as_posix() for p, _, _ in rows]
         for name, rows in splits.items()
@@ -112,9 +121,9 @@ def train(data, output, *, batch_size=32, workers=2, warmup=3, epochs=10):
     (output / "splits.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     checkpoint = output / NATIVE
-    print("Loading pretrained EfficientNet-B0...", flush=True)
+    log("Loading pretrained EfficientNet-B0...")
     model = UnfakeModel(pretrained=True)
-    history = fit(model, loaders, device, checkpoint, warmup, epochs)
+    history = fit(model, loaders, device, checkpoint, warmup, epochs, log)
     (output / "history.json").write_text(
         json.dumps(history, indent=2), encoding="utf-8"
     )
