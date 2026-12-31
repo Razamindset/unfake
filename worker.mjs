@@ -18,6 +18,28 @@ function reflect(i,n) {
   const period = 2*(n-1), j = Math.abs(i)%period;
   return Math.min(j,period-j);
 }
+async function scoreRow(model,pixels,width,height,xs,y) {
+  const dx=Math.max(0,Math.floor((size-width)/2)), dy=Math.max(0,Math.floor((size-height)/2));
+  const data = new Uint8Array(xs.length*area*3);
+  xs.forEach((x,k)=>{
+    let idx=k*area*3;
+    for(let v=0;v<size;v++) {
+      const row = reflect(y+v-dy,height)*width;
+      for(let u=0;u<size;u++,idx++) {
+        const p=4*(row+reflect(x+u-dx,width));
+        data[idx]=pixels[p];
+        data[idx+area]=pixels[p+1];
+        data[idx+2*area]=pixels[p+2];
+      }
+    }
+  });
+  const images=new ort.Tensor("uint8",data,[xs.length,3,size,size]);
+  const {logits}=await model.run({images});
+  const values = Array.from(logits.data,z=>1/(1+Math.exp(-z)));
+  logits.dispose();
+  images.dispose();
+  return values;
+}
 async function predict(file) {
   const model = await session;
   const image = await createImageBitmap(file);
@@ -31,33 +53,21 @@ async function predict(file) {
   const ctx = new OffscreenCanvas(width,height).getContext("2d");
   ctx.imageSmoothingQuality="high";
   ctx.drawImage(image,0,0,width,height);
+  // Use the original pixels for the comparison even when the heatmap is resized.
+  const cw=Math.min(size,image.width), ch=Math.min(size,image.height);
+  const center=new OffscreenCanvas(cw,ch).getContext("2d");
+  center.drawImage(image,Math.floor((image.width-cw)/2),Math.floor((image.height-ch)/2),cw,ch,0,0,cw,ch);
   image.close();
+  const [center_score]=await scoreRow(model,center.getImageData(0,0,cw,ch).data,cw,ch,[0],0);
   const pixels = ctx.getImageData(0,0,width,height).data;
   const xs=offsets(width), ys=offsets(height), scores=[];
-  const dx=Math.max(0,Math.floor((size-width)/2)), dy=Math.max(0,Math.floor((size-height)/2));
   for(const y of ys) {
-    const data = new Uint8Array(xs.length*area*3);
-    xs.forEach((x,k)=>{
-      let idx=k*area*3;
-      for(let v=0;v<size;v++) {
-        const row = reflect(y+v-dy,height)*width;
-        for(let u=0;u<size;u++,idx++) {
-          const p=4*(row+reflect(x+u-dx,width));
-          data[idx]=pixels[p];
-          data[idx+area]=pixels[p+1];
-          data[idx+2*area]=pixels[p+2];
-        }
-      }
-    });
-    const images=new ort.Tensor("uint8",data,[xs.length,3,size,size]);
-    const {logits}=await model.run({images});
-    scores.push(Array.from(logits.data,z=>1/(1+Math.exp(-z))));
-    logits.dispose();
-    images.dispose();
+    scores.push(await scoreRow(model,pixels,width,height,xs,y));
     postMessage({progress:scores.length*xs.length,total:xs.length*ys.length});
   }
   const all=scores.flat(), ai_votes=all.filter(s=>s>=0.5).length,real_votes=all.length-ai_votes;
   return {verdict:ai_votes===real_votes?"inconclusive":ai_votes>real_votes?"ai":"real",
+    center_score, center_verdict: center_score>=0.5?"ai":"real",
     ai_score:all.reduce((a,b)=>a+b,0)/all.length, ai_votes,real_votes,
     heatmap:{xs,ys,width,height,size,scores,resized:scale<1}};
 }

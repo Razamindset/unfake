@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unfake · AI image detector</title>
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./style.css?v=dual1">
+  <script defer src="./app.js?v=dual1"></script>
 </head>
 <body>
   <header>
@@ -43,12 +43,18 @@
       </div>
       <div role="status" id="result"></div>
       <template id="summary">
+        <div class="method">Majority vote</div>
         <h2></h2>
         <div class="average"></div>
         <div class="votes">
           <span class="real"></span><span class="ai"></span>
           <div class="split" aria-hidden="true"></div>
         </div>
+        <div class="comparison">
+          <span>Center crop <b></b></span>
+          <span class="center-score"></span>
+        </div>
+        <div class="difference" hidden>The center crop and majority vote disagree. Review the heatmap to compare regions.</div>
       </template>
       <small id="origin" hidden></small>
       <div id="viewer" hidden>
@@ -79,7 +85,7 @@
       <summary>How do I use Unfake?</summary>
       <ol>
         <li>Wait for <b>Model ready</b>. Choose an example or choose a still image.</li>
-        <li>Select <b>Analyze image</b>. The majority vote determines the label. An even split is inconclusive.</li>
+        <li>Select <b>Analyze image</b>. The majority vote determines the label. An even split is inconclusive. The center crop is shown separately for comparison.</li>
         <li>Toggle <b>Heatmap</b> to compare the original with the overlay. Blue means lower scores and red means higher scores. Small images may fit in a single crop.</li>
         <li>Select <b>Show highest crop</b> to outline the strongest response. This can help you inspect a region, but it cannot confirm an edit.</li>
       </ol>
@@ -87,6 +93,7 @@
     <details>
       <summary>How does the detector work?</summary>
       <p>EfficientNet-B0 scores up to 100 overlapping 224 × 224 crops. Each crop votes AI at 0.5 or above and real below 0.5. The percentages show the share of votes for each label. The average AI score is the mean of all crop scores.</p>
+      <p>The center prediction uses the middle 224 × 224 pixels of the original image. Scores of 0.5 or higher give an AI label. This comparison adds no extra vote and cannot break a tie.</p>
       <p>The heatmap averages scores where crops overlap. For images over 1,800 pixels on the long side, both voting and the heatmap use a smaller copy.</p>
       <p>Warm colors indicate stronger signals. The model learned from whole-image labels, so it cannot confirm which pixels were edited. Scores are not verified probabilities.</p>
       <p>Earlier center-crop tests on Tiny GenImage measured 94.63% accuracy for familiar generators and 83.12% on Midjourney. Majority voting has yet to be evaluated on that dataset.</p>
