@@ -1,13 +1,10 @@
 import json
 
 import numpy as np
-import pytest
 import torch
-from fastapi.testclient import TestClient
 from PIL import Image
 
 from unfake import evaluate, train
-from unfake.api import app
 from unfake.images import prepare
 from unfake.model import NATIVE, UnfakeModel
 
@@ -24,16 +21,7 @@ def test_native_crop():
     assert prepare(Image.new("L", (19, 37))).shape == center.shape
 
 
-def test_missing_weights(tmp_path, monkeypatch):
-    monkeypatch.setenv("UNFAKE_CHECKPOINT", str(tmp_path / NATIVE))
-    with TestClient(app) as client:
-        for url in ("/", "/app.js", "/style.css"):
-            assert client.get(url).status_code == 200
-        assert client.get("/health").status_code == 503
-        assert client.post("/predict", content=b"").status_code == 503
-
-
-def test_training_to_api(tmp_path, monkeypatch):
+def test_training_and_evaluation(tmp_path, monkeypatch):
     torch.set_num_threads(2)
     data, run = tmp_path / "data", tmp_path / "run"
     for generator in ("imagenet_adm", "imagenet_midjourney"):
@@ -55,15 +43,9 @@ def test_training_to_api(tmp_path, monkeypatch):
     assert "five_crop" in report
     assert json.loads((run / "metrics.json").read_text()) == report
 
-    monkeypatch.setenv("UNFAKE_CHECKPOINT", str(run / NATIVE))
-    with TestClient(app) as client:
-        assert client.get("/health").is_success
-        assert client.post("/predict", content=b"invalid").status_code == 422
-        assert (
-            client.post("/predict", content=bytes(10 * 1024**2 + 1)).status_code == 413
-        )
-        raw = (data / splits["seen"][0]).read_bytes()
-        score = client.post("/predict", content=raw).json()["ai_score"]
-        assert score == pytest.approx(
-            float(np.load(run / "seen.npz")["scores"][0]), abs=1e-5
-        )
+    assert (run / NATIVE).is_file()
+    for name in ("seen", "midjourney"):
+        with np.load(run / f"{name}.npz") as results:
+            scores = results["scores"]
+            assert len(scores) == len(splits[name])
+            assert np.all((scores >= 0) & (scores <= 1))

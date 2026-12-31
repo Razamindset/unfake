@@ -8,15 +8,11 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "torch>=2.6", "torchvision>=0.21", "pillow>=11", "numpy>=1.26",
-    "opencv-python-headless>=4.10", "fastapi>=0.115", "uvicorn>=0.32",
+    "opencv-python-headless>=4.10", "scikit-learn>=1.5",
 ]
 
 [project.optional-dependencies]
-train = ["scikit-learn>=1.5"]
-test = ["pytest>=8", "httpx>=0.27"]
+test = ["pytest>=8"]
 
-[tool.setuptools]
-packages = ["unfake"]
-
-[tool.setuptools.package-data]
-unfake = ["web/*"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
