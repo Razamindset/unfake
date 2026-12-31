@@ -4,6 +4,8 @@ Unfake trains EfficientNet-B0 to detect AI-generated images. It uses 224 × 224 
 
 ## Run the image checker
 
+[Try Unfake in your browser](https://razamindset.github.io/unfake/) or run the Python app locally.
+
 Extract `efficientnet_b0_v3_native_best.pt` from your Kaggle run ZIP into `checkpoints/` at the repository root. Use the best weights file. The larger `latest.pt` is for resuming training.
 
 From the repository root, run
@@ -21,7 +23,9 @@ The vote percentages count crops equally. The average AI score is the mean of al
 
 The scan uses at most 100 windows. When the long side exceeds 1,800 pixels, voting and the map use the same smaller copy. Images that fit inside one crop receive one vote. A high regional score does not establish that an edit occurred. The model has not been validated against pixel-level edit masks.
 
-Both forms of `POST /predict` return `verdict` (ai, real or inconclusive), `ai_score` (mean), `ai_votes` and `real_votes`. Add `?heatmap=true` to include the grid.
+The center prediction uses a separate 224 × 224 crop from the original image, matching the center-crop evaluation. It uses the same 0.5 cutoff. It never adds a vote or breaks a tie.
+
+Both forms of `POST /predict` return `verdict` (ai, real or inconclusive), `ai_score` (mean), `ai_votes`, `real_votes`, `center_verdict` and `center_score`. Add `?heatmap=true` to include the grid.
 
 ### Evaluation on Tiny GenImage
 

@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
 from .heatmap import scan
+from .images import prepare
 from .model import NATIVE, load_model
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -112,6 +113,10 @@ def score(data, heatmap=False):
 
     grid = scan(model, photo)
     result = summarize(grid["scores"])
+    # Compare with the evaluation crop at native resolution, outside the vote.
+    center_score = model(prepare(photo).unsqueeze(0)).sigmoid().item()
+    result["center_score"] = center_score
+    result["center_verdict"] = "ai" if center_score >= 0.5 else "real"
     if heatmap:
         result["heatmap"] = grid
     return result

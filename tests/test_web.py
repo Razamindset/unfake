@@ -19,6 +19,27 @@ def test_majority_overrides_average():
     assert api.summarize([[0.5]])["verdict"] == "ai"
 
 
+def test_center_prediction_is_independent(monkeypatch):
+    # A bright center between four dark crop centers must not add a fifth vote.
+    def model(batch):
+        return batch[:, 0, 112, 112].float() - 127
+
+    monkeypatch.setattr(api, "get_model", lambda: model)
+    for width, height in [(320, 240), (2400, 600), (90, 90)]:
+        photo = Image.new("RGB", (width, height))
+        photo.putpixel((width // 2, height // 2), (255, 255, 255))
+        image = BytesIO()
+        photo.save(image, format="PNG")
+        result = api.score(image.getvalue(), heatmap=True)
+        assert result["center_verdict"] == "ai" and result["center_score"] > 0.99
+        grid = result["heatmap"]
+        assert result["ai_votes"] + result["real_votes"] == len(grid["xs"]) * len(grid["ys"])
+        if width == 90:
+            assert result["verdict"] == "ai" and result["ai_votes"] == 1
+        else:
+            assert result["verdict"] == "real" and result["ai_votes"] == 0
+
+
 def test_upload_and_model_detection(tmp_path, monkeypatch):
     path = tmp_path / NATIVE
     monkeypatch.setattr(api, "WEIGHTS", path)
@@ -36,7 +57,10 @@ def test_upload_and_model_detection(tmp_path, monkeypatch):
         assert 0 <= response.json()["ai_score"] <= 1
         mapped = client.post("/predict?heatmap=true", content=image.getvalue()).json()
         grid = mapped.pop("heatmap")
-        assert mapped == response.json() == api.summarize(grid["scores"])
+        assert mapped == response.json()
+        assert mapped.pop("center_verdict") in ("ai", "real")
+        assert 0 <= mapped.pop("center_score") <= 1
+        assert mapped == api.summarize(grid["scores"])
         assert grid["xs"] == [0, 96]
         assert grid["ys"] == [0, 16]
         monkeypatch.setattr(api, "MAX_BYTES", 5)

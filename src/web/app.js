@@ -47,7 +47,7 @@ drop.ondrop = event => {
   select(event.dataTransfer.files[0]);
 };
 
-function showSummary({ verdict, ai_score, ai_votes, real_votes }) {
+function showSummary({ verdict, ai_score, ai_votes, real_votes, center_verdict, center_score }) {
   const total = ai_votes + real_votes;
   const percent = votes => Number((100 * votes / total).toFixed(1)) + "%";
   const summary = get("#summary").content.cloneNode(true);
@@ -61,6 +61,13 @@ function showSummary({ verdict, ai_score, ai_votes, real_votes }) {
   summary.querySelector(".real").textContent = `Real votes ${percent(real_votes)}`;
   summary.querySelector(".ai").textContent = `AI votes ${percent(ai_votes)}`;
   summary.querySelector(".split").style.setProperty("--real", percent(real_votes));
+  const center = summary.querySelector(".comparison b");
+  center.textContent = center_verdict === "ai" ? "AI-generated" : "Real";
+  center.className = center_verdict;
+  const centerDisplay = center_score < 0.5 && center_score.toFixed(3) === "0.500"
+    ? "< 0.500" : center_score.toFixed(3);
+  summary.querySelector(".center-score").textContent = `AI score ${centerDisplay} / 1`;
+  summary.querySelector(".difference").hidden = verdict === "inconclusive" || verdict === center_verdict;
   result.replaceChildren(summary);
 }
 
