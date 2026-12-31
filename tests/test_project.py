@@ -60,6 +60,8 @@ def test_training_and_evaluation(tmp_path, monkeypatch, capsys):
     assert "loss=" in logs.err
     assert "Validation" in logs.err
     assert "Saved best checkpoint" in logs.out
+    if not torch.cuda.is_available():
+        assert logs.out.count("First batch processed | cpu=8") == 2
     assert "Fine-tune epoch 1/1" in logs.err
     saved_logs = (run / "progress.log").read_text(encoding="utf-8")
     assert saved_logs == logs.out

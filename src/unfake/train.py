@@ -11,6 +11,21 @@ from .evaluate import metrics, predict
 from .model import NATIVE, UnfakeModel, parallelize
 
 
+def first_batch(model, images, log):
+    # Each replica runs this hook after its forward pass.
+    counts = {}
+
+    def record_batch(module, inputs, output):
+        counts[str(output.device)] = len(output)
+
+    base = model.module if isinstance(model, nn.DataParallel) else model
+    with base.register_forward_hook(record_batch):
+        logits = model(images)
+    split = ", ".join(f"{device}={size}" for device, size in sorted(counts.items()))
+    log(f"First batch processed | {split}")
+    return logits
+
+
 def train_epoch(model, loader, optimizer, device, scaler, description, log):
     total = torch.zeros((), device=device)
     seen = 0
@@ -20,7 +35,7 @@ def train_epoch(model, loader, optimizer, device, scaler, description, log):
         if step == 1:
             log(f"Loaded {len(images)} images | starting first training step")
         optimizer.zero_grad(set_to_none=True)
-        logits = model(images)
+        logits = first_batch(model, images, log) if step == 1 else model(images)
         # Smooth the two targets to 0.05 and 0.95 to reduce overconfidence.
         targets = labels.to(device, dtype=torch.float32, non_blocking=True) * 0.9 + 0.05
         loss = nn.functional.binary_cross_entropy_with_logits(logits, targets)
