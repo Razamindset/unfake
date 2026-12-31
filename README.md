@@ -2,16 +2,62 @@
 
 Unfake checks a still image for signs of AI generation. It uses EfficientNet-B0 trained on Tiny GenImage. A higher score means the model found more evidence of AI generation in the center of the image. Even a strong score can be wrong, especially after editing or recompression. Never use it alone to establish authorship or accuse someone.
 
-## Start with the Kaggle model
+## Train in Colab
 
-Download the best weights from your Kaggle run into `checkpoints/`. Keep the original filename. Both notebooks save a PyTorch state dictionary with one output logit (real = 0, AI = 1). The weights alone cannot tell us which preprocessing was used.
+[Open Unfake in Colab](https://colab.research.google.com/github/Razamindset/unfake/blob/main/notebooks/Unfake.ipynb) or upload [Unfake.ipynb](notebooks/Unfake.ipynb) directly. Choose a GPU runtime. For the private repository, add a Colab secret named `GITHUB_TOKEN` with read-only Contents access to this repository and grant the notebook access.
 
-| Notebook | Checkpoint | Evaluation input |
-| --- | --- | --- |
-| 03 | `efficientnet_b0_v3_native_best.pt` | Reflect-pad small images, then take a native 224 × 224 center crop |
-| 02 | `efficientnet_b0_best.pt` | Resize the short side to 224 with bicubic interpolation, then center crop |
+Run the cells in order. They clone the repository, install the package, download [Tiny GenImage](https://www.kaggle.com/datasets/yangsangtai/tiny-genimage), train the model, evaluate the best checkpoint and download a ZIP. Save the ZIP before disconnecting. The notebook uses a single GPU and a batch size of 32 by default.
 
-Both use RGB and ImageNet normalization. Compare the same images in the notebook and app before deciding to retrain. Keep weights and datasets out of Git.
+## Run locally
+
+Use Python 3.11 or newer in a virtual environment. From the repository root, run the following commands in PowerShell.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[train,test]"
+python -m pytest -q
+```
+
+Point `data` at the folder containing the generator directories, including `imagenet_midjourney`. Each generator has real images in `nature/` or `real/` and generated images in `ai/`, `fake/` or `generated/`. Intermediate directories such as `train/` are fine.
+
+```python
+from unfake.train import train
+from unfake.evaluate import evaluate
+
+data = "datasets/tiny-genimage"
+output = "checkpoints/run-01"
+history = train(data, output, workers=0)
+report = evaluate(data, output, workers=0, stress=True)
+```
+
+Use a new output directory for each training run. To repeat evaluation, call only `evaluate` with the existing run. The first training run downloads ImageNet weights.
+
+| Module | Responsibility |
+| --- | --- |
+| [model.py](unfake/model.py) | EfficientNet-B0, one output logit and checkpoint loading |
+| [dataset.py](unfake/dataset.py) | Class folders, stratified 75/15/10 split and Midjourney holdout |
+| [images.py](unfake/images.py) | Native 224 × 224 crops, reflect padding, augmentation and ImageNet normalization |
+| [train.py](unfake/train.py) | Three warmup epochs, up to ten fine-tuning epochs and early stopping on validation ROC-AUC |
+| [evaluate.py](unfake/evaluate.py) | Test metrics by generator, confusion matrices and optional JPEG and five-crop checks |
+| [api.py](unfake/api.py) | Upload page, model readiness and inference |
+
+A run contains `splits.json`, `history.json`, the best weights, and after evaluation, `metrics.json` and per-image scores in split order. Evaluation checks the file lists against the saved split. Real is 0 and AI is 1. Metrics use a 0.5 cutoff. The app shows the continuous sigmoid score.
+
+## Check an image
+
+For inference alone, install with `python -m pip install -e .`. Place the native-crop Kaggle state dictionary at `checkpoints/efficientnet_b0_v3_native_best.pt`, or point `UNFAKE_CHECKPOINT` at the matching file from a new run.
+
+```powershell
+$env:UNFAKE_CHECKPOINT = "checkpoints/run-01/efficientnet_b0_v3_native_best.pt"
+python -m uvicorn unfake.api:app
+```
+
+Skip the first line for the default path. Open [the upload page](http://127.0.0.1:8000). The server accepts one still JPEG, PNG or WebP up to 10 MiB, 20 megapixels and a 32:1 aspect ratio. It takes the center crop without resizing. Missing weights produce HTTP 503 on `GET /health` and `POST /predict`.
+
+```powershell
+curl.exe --data-binary "@photo.jpg" -H "Content-Type: image/jpeg" http://127.0.0.1:8000/predict
+```
 
 ## How to serve it
 
@@ -20,7 +66,3 @@ Both use RGB and ImageNet normalization. Compare the same images in the notebook
 1. **Local verification.** Check scores against Kaggle on small and large images. Measure false positives on real photos, ROC-AUC on seen generators and held-out Midjourney, and sensitivity to JPEG compression. Choose any decision threshold on validation data only.
 2. **Private pilot.** Deploy one CPU container on a managed service such as Cloud Run. Mount a versioned checkpoint read-only. Require sign-in, use HTTPS, limit request size and rate, and disable request-body logging. Process uploads in memory. Test cold starts, peak memory and latency with concurrent requests.
 3. **Public release.** Publish measured limitations, model version and retention policy. Monitor aggregate latency and error rates. Keep the previous container and matching weights for rollback. Add replicas or GPU inference only if measurements justify the cost.
-
-## Research
-
-[Project guide](PROJECT_GUIDE.md) covers the original experiments and background. The notebooks are the reference for the existing Kaggle runs. New training runs should keep Midjourney separate and record the split and preprocessing alongside the weights.

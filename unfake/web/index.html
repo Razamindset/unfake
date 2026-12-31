@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unfake · AI image check</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header><span aria-hidden="true">◩</span> Unfake</header>
+  <main>
+    <section>
+      <h1>Was this image AI-generated?</h1>
+      <p>Check the center of an image for patterns common in AI-generated pictures.</p>
+      <p id="result" role="status"></p>
+    </section>
+    <section class="viewer" aria-label="Image upload">
+      <div id="frame">
+        <svg width="144" viewBox="0 0 144 106" aria-hidden="true">
+          <path fill="#aacaff" d="M0 0h144v106H0z"/>
+          <circle cx="105" cy="29" r="16" fill="#fff"/>
+          <path fill="#507be5" d="M0 78L47 25l64 81H0z"/>
+          <path fill="#193994" d="M15 106l75-54 54 37v17z"/>
+          <path fill="#edf4ff" d="M120 74h12v12h-12zm12 12h12v12h-12zM108 86h12v12h-12z"/>
+        </svg>
+        <img hidden alt="Selected image">
+      </div>
+      <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <button id="choose">Choose an image</button>
+      <button id="check" hidden>Check image</button>
+      <small>JPEG, PNG or WebP · Up to 10 MiB and 20 MP</small>
+    </section>
+  </main>
+  <footer>
+    <details><summary>How should I read the score?</summary>
+      Higher scores suggest more signs of AI generation. The score is not a verified probability.
+      Cropping, editing and compression can change the result. Check the source before drawing conclusions.
+    </details>
+    <details><summary>What happens to my image?</summary>
+      The preview stays on your device. When you select “Check image”, the server analyzes the file in memory without saving it.
+    </details>
+  </footer>
+</body>
+</html>
