@@ -15,8 +15,9 @@ dependencies = [
 web = ["fastapi>=0.115", "uvicorn>=0.32"]
 test = ["pytest>=8", "httpx>=0.27"]
 
+[tool.setuptools]
+packages = ["unfake"]
+package-dir = {unfake = "src"}
+
 [tool.setuptools.package-data]
 unfake = ["web/*"]
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]

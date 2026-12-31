@@ -6,12 +6,12 @@ from threading import Lock
 
 import torch
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
 from .heatmap import scan
-from .images import prepare
 from .model import NATIVE, load_model
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -19,6 +19,7 @@ MAX_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="Unfake")
 WEIGHTS = Path("checkpoints") / NATIVE
+EXAMPLES = Path("examples")
 lock = Lock()
 
 
@@ -53,6 +54,44 @@ def health():
     return {"ready": True}
 
 
+def samples():
+    # Only expose supported images, never arbitrary paths supplied by a client.
+    for folder in (EXAMPLES, EXAMPLES / "local"):
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        for path in sorted(folder.iterdir()):
+            if path.is_symlink() or not path.is_file():
+                continue
+            if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
+                yield path.relative_to(EXAMPLES).as_posix(), path
+
+
+@app.get("/examples")
+def examples():
+    return [key for key, _ in samples()]
+
+
+@app.get("/examples/{key:path}")
+def example(key: str):
+    path = dict(samples()).get(key)
+    if path is None:
+        raise HTTPException(404, "Example unavailable.")
+    return FileResponse(path)
+
+
+def summarize(scores):
+    crops = [score for row in scores for score in row]
+    ai = sum(score >= 0.5 for score in crops)
+    real = len(crops) - ai
+    verdict = "inconclusive" if ai == real else ("ai" if ai > real else "real")
+    return {
+        "verdict": verdict,
+        "ai_score": sum(crops) / len(crops),
+        "ai_votes": ai,
+        "real_votes": real,
+    }
+
+
 @torch.inference_mode()
 def score(data, heatmap=False):
     model = get_model()
@@ -68,14 +107,13 @@ def score(data, heatmap=False):
                 raise HTTPException(422, "Choose a still image.")
             # Match the orientation used by browser previews, including phone photos.
             photo = ImageOps.exif_transpose(image)
-            tensor = prepare(photo)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise HTTPException(422, "Choose a valid JPEG, PNG or WebP image.") from None
 
-    logit = model(tensor.unsqueeze(0))
-    result = {"ai_score": logit.sigmoid().item()}
+    grid = scan(model, photo)
+    result = summarize(grid["scores"])
     if heatmap:
-        result["heatmap"] = scan(model, photo)
+        result["heatmap"] = grid
     return result
 
 

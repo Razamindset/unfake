@@ -13,15 +13,19 @@ python -m pip install -e ".[web]"
 python -m uvicorn unfake.api:app
 ```
 
-Open [Unfake](http://127.0.0.1:8000). The page checks for missing weights automatically. Choose a still image and select **Analyze image**. The model uses the center crop and a 0.5 cutoff. Uploads stay in memory.
+Open [Unfake](http://127.0.0.1:8000). The page checks for missing weights automatically. Choose a still image and select **Analyze image**. Each crop votes AI for scores of 0.5 or higher and real otherwise. The majority determines the verdict. Ties are inconclusive. Uploads stay in memory.
 
 ### Explore the heatmap
 
-The center crop determines the label. The heatmap averages scores from overlapping 224 × 224 crops at each location. Red indicates higher scores and blue indicates lower ones. Adjust opacity or select **Show highest crop** to inspect the strongest individual response.
+The vote percentages count crops equally. The average AI score is the mean of all crop scores and can disagree with the majority. The heatmap averages scores from overlapping 224 × 224 crops at each location. Red indicates higher scores and blue indicates lower ones. Adjust opacity or select **Show highest crop** to inspect the strongest individual response.
 
-The scan uses at most 100 windows. When the long side exceeds 1,800 pixels, only the map uses a smaller copy. Images that fit inside one crop receive just the center prediction. A high regional score does not establish that an edit occurred. The model has not been validated against pixel-level edit masks.
+The scan uses at most 100 windows. When the long side exceeds 1,800 pixels, voting and the map use the same smaller copy. Images that fit inside one crop receive one vote. A high regional score does not establish that an edit occurred. The model has not been validated against pixel-level edit masks.
+
+Both forms of `POST /predict` return `verdict` (ai, real or inconclusive), `ai_score` (mean), `ai_votes` and `real_votes`. Add `?heatmap=true` to include the grid.
 
 ### Evaluation on Tiny GenImage
+
+These results cover center-crop and five-crop evaluation. Majority voting has not been benchmarked on this dataset.
 
 | Test set | Images | Accuracy | ROC-AUC | Precision | Recall |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -49,13 +53,13 @@ Save `latest.pt` outside the Kaggle session before shutting it down. For a new s
 
 ## How it works
 
-- [dataset.py](src/unfake/dataset.py) splits the known generators into 75% training, 15% validation and 10% testing, stratified by generator and class. Midjourney stays separate for testing.
-- [images.py](src/unfake/images.py) prepares random training crops and center crops for evaluation.
-- [model.py](src/unfake/model.py) defines the binary classifier. Real images use label 0 and AI images use 1.
-- [train.py](src/unfake/train.py) trains the classifier for three epochs, then fine-tunes the full model for up to ten epochs.
-- [evaluate.py](src/unfake/evaluate.py) reports results by generator. Set `stress=False` in the notebook to skip JPEG and five-crop tests.
-- [heatmap.py](src/unfake/heatmap.py) scores overlapping regions for the optional map.
-- [api.py](src/unfake/api.py) serves the interface and accepts raw image bytes at `POST /predict?heatmap=true`.
+- [dataset.py](src/dataset.py) splits the known generators into 75% training, 15% validation and 10% testing, stratified by generator and class. Midjourney stays separate for testing.
+- [images.py](src/images.py) prepares random training crops and center crops for evaluation.
+- [model.py](src/model.py) defines the binary classifier. Real images use label 0 and AI images use 1.
+- [train.py](src/train.py) trains the classifier for three epochs, then fine-tunes the full model for up to ten epochs.
+- [evaluate.py](src/evaluate.py) reports results by generator. Set `stress=False` in the notebook to skip JPEG and five-crop tests.
+- [heatmap.py](src/heatmap.py) scores overlapping regions for the optional map.
+- [api.py](src/api.py) serves the interface and accepts raw image bytes at `POST /predict?heatmap=true`.
 
 ## Run tests locally
 

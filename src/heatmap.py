@@ -1,4 +1,4 @@
-"""Score overlapping windows separately from the center-crop prediction."""
+"""Score overlapping windows for both the image verdict and heatmap."""
 
 from math import ceil
 
@@ -20,7 +20,7 @@ def offsets(length):
 
 @torch.inference_mode()
 def scan(model, image):
-    # Bound CPU work to 100 crops. Only the exploratory map uses this resize.
+    # Bound CPU work to 100 crops.
     resized = max(image.size) > MAX_SIDE
     if resized:
         image = image.copy()

@@ -31,3 +31,4 @@ output/
 tmp/
 .pytest_cache/
 .ruff_cache/
+examples/local/
