@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 import torch
 from PIL import Image
 from torchvision.transforms.functional import normalize, to_tensor
@@ -83,3 +84,41 @@ def test_training_and_evaluation(tmp_path, monkeypatch, capsys):
             scores = results["scores"]
             assert len(scores) == len(splits[name])
             assert np.all((scores >= 0) & (scores <= 1))
+
+
+def test_resume_mid_finetune(tmp_path, monkeypatch):
+    torch.set_num_threads(2)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(train, "UnfakeModel", lambda pretrained: UnfakeModel())
+    data = tmp_path / "data"
+    for label in ("ai", "nature"):
+        folder = data / label
+        folder.mkdir(parents=True)
+        Image.new("RGB", (224, 224), "green").save(folder / "image.png")
+    rows = [
+        (data / label / "image.png", i, "adm")
+        for i, label in enumerate(("ai", "nature"))
+    ]
+    monkeypatch.setattr(
+        train, "split_data", lambda root: {"train": rows, "validation": rows}
+    )
+    options = dict(workers=0, warmup=1, epochs=2)
+    expected = train.train(data, tmp_path / "full", **options)
+    original = train.train_epoch
+
+    def interrupt(*args):
+        if "Fine-tune epoch 2" in args[-2]:
+            raise KeyboardInterrupt
+        return original(*args)
+
+    monkeypatch.setattr(train, "train_epoch", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        train.train(data, tmp_path / "partial", **options)
+    monkeypatch.setattr(train, "train_epoch", original)
+    latest = tmp_path / "partial/latest.pt"
+    result = train.train(data, tmp_path / "continued", resume_from=latest, **options)
+    assert result == expected
+    full = torch.load(tmp_path / "full/latest.pt", weights_only=True)
+    resumed = torch.load(tmp_path / "continued/latest.pt", weights_only=True)
+    for key, tensor in full["model"].items():
+        assert torch.equal(tensor, resumed["model"][key])

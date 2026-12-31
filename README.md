@@ -12,6 +12,12 @@ The notebook clones this public repository, uses all visible GPUs and saves the 
 
 The default batch is 128 images per GPU (256 total on two T4s), with four loader workers per active data loader. Reduce `per_gpu` to 64 if you run out of GPU memory. Five-crop evaluation automatically uses fewer images per batch. The progress bars show batch speed and estimated time remaining.
 
+## Resume an interrupted run
+
+After each validated epoch the trainer replaces `latest.pt` in the run folder. Set `resume_from` in the training cell to that file's path and rerun the cell. Keep the original dataset, total epoch count, warmup and global batch size. Training continues in a new output folder. A partial epoch is repeated.
+
+Save `latest.pt` outside the Kaggle session before shutting it down. For a new session, attach it as an input and copy its path. The file includes the best weights, optimizer, scheduler, gradient scaler, history and early stopping state. Worker randomness and GPU operations can change the exact results after a restart. Older weights-only files cannot restore training state.
+
 ## How it works
 
 - [dataset.py](src/unfake/dataset.py) splits the known generators into 75% training, 15% validation and 10% testing, stratified by generator and class. Midjourney stays separate for testing.

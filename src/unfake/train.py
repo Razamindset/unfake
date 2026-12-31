@@ -6,6 +6,7 @@ import torch
 from torch import nn
 from tqdm import tqdm
 
+from .checkpoint import load_run, save_run, atomic_save
 from .dataset import make_loader, split_data
 from .evaluate import metrics, predict
 from .model import NATIVE, UnfakeModel, parallelize
@@ -52,12 +53,28 @@ def train_epoch(model, loader, optimizer, device, scaler, description, log):
     return total.item() / seen
 
 
-def fit(base, loaders, device, checkpoint, warmup, epochs, log):
+def fit(base, loaders, device, output, config, state, log):
     model = parallelize(base, device)
     scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
-    best = -1
-    history = []
-    for frozen, count in [(True, warmup), (False, epochs)]:
+    history = state.get("history", [])
+    best = max((row["auc"] for row in history), default=-1)
+    best_weights = state.get("best_weights")
+    if state:
+        base.load_state_dict(state["model"])
+        scaler.load_state_dict(state["scaler"])
+        atomic_save(best_weights, output / NATIVE)
+        random.setstate(state["random"])
+        torch.set_rng_state(state["torch_rng"])
+        if device == "cuda":
+            for index, rng in enumerate(state["cuda_rng"][: torch.cuda.device_count()]):
+                torch.cuda.set_rng_state(rng, index)
+        log(f"Resuming after {len(history)} completed epochs.")
+
+    for frozen, count in [(True, config["warmup"]), (False, config["epochs"])]:
+        stage = "warmup" if frozen else "fine-tune"
+        start = sum(row["stage"] == stage for row in history)
+        if start == count:
+            continue
         base.net.features.requires_grad_(not frozen)
         groups = [
             {
@@ -70,8 +87,13 @@ def fit(base, loaders, device, checkpoint, warmup, epochs, log):
         optimizer = torch.optim.AdamW(groups, weight_decay=1e-4)
         schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=count)
         stale = 0
-        stage = "warmup" if frozen else "fine-tune"
-        for epoch in range(count):
+        if start:
+            optimizer.load_state_dict(state["optimizer"])
+            schedule.load_state_dict(state["scheduler"])
+            stale = state["stale"]
+            if not frozen and stale >= 3:
+                break
+        for epoch in range(start, count):
             model.train()
             if frozen:
                 base.net.features.eval()  # Freeze batch statistics during warmup.
@@ -87,26 +109,47 @@ def fit(base, loaders, device, checkpoint, warmup, epochs, log):
             )
             if scores["auc"] > best:
                 best = scores["auc"]
-                torch.save(base.state_dict(), checkpoint)
-                log(f"Saved best checkpoint to {checkpoint}")
+                best_weights = {
+                    k: v.detach().cpu().clone() for k, v in base.state_dict().items()
+                }
+                atomic_save(best_weights, output / NATIVE)
+                log(f"Saved best checkpoint to {output / NATIVE}")
                 stale = 0
             else:
                 stale += 1
             if not frozen:
                 schedule.step()
-                if stale >= 3:
-                    log("Early stopping after 3 epochs without improvement.")
-                    break
+            save_run(
+                output,
+                config,
+                history,
+                base,
+                best_weights,
+                optimizer,
+                schedule,
+                scaler,
+                stale,
+            )
+            log(f"Resume checkpoint saved to {output / 'latest.pt'}")
+            if not frozen and stale >= 3:
+                log("Early stopping after 3 epochs without improvement.")
+                break
     return history
 
 
-def train(data, output, *, batch_size=32, workers=2, warmup=3, epochs=10):
-    """Train in a new run directory and return validation metrics by epoch."""
+def train(
+    data, output, *, batch_size=32, workers=2, warmup=3, epochs=10, resume_from=None
+):
+    """Train from scratch or resume from a completed epoch in latest.pt."""
     data, output = Path(data), Path(output)
     if warmup < 0 or epochs < 1:
         raise ValueError("Use nonnegative warmup and at least one fine-tuning epoch.")
 
-    output.mkdir(parents=True, exist_ok=False)
+    resume = Path(resume_from) if resume_from is not None else None
+    same_run = (
+        resume is not None and resume.resolve() == (output / "latest.pt").resolve()
+    )
+    output.mkdir(parents=True, exist_ok=same_run)
 
     def log(message):
         print(message, flush=True)
@@ -133,13 +176,14 @@ def train(data, output, *, batch_size=32, workers=2, warmup=3, epochs=10):
         name: [p.relative_to(data).as_posix() for p, _, _ in rows]
         for name, rows in splits.items()
     }
+    config = {"batch_size": batch_size, "warmup": warmup, "epochs": epochs}
+    state = load_run(resume, config, manifest)
     (output / "splits.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-    checkpoint = output / NATIVE
-    log("Loading pretrained EfficientNet-B0...")
-    model = UnfakeModel(pretrained=True)
-    history = fit(model, loaders, device, checkpoint, warmup, epochs, log)
-    (output / "history.json").write_text(
-        json.dumps(history, indent=2), encoding="utf-8"
+    log(
+        "Loading saved weights..." if state else "Loading pretrained EfficientNet-B0..."
     )
-    return history
+    model = UnfakeModel(pretrained=not state)
+    if state and not same_run:
+        atomic_save(state, output / "latest.pt")
+        (output / "history.json").write_text(json.dumps(state["history"], indent=2))
+    return fit(model, loaders, device, output, config, state, log)
