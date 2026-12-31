@@ -2,11 +2,14 @@
 
 Unfake checks a still image for signs of AI generation. It uses EfficientNet-B0 trained on Tiny GenImage. A higher score means the model found more evidence of AI generation in the center of the image. Even a strong score can be wrong, especially after editing or recompression. Never use it alone to establish authorship or accuse someone.
 
-## Train in Colab
+## Train on Kaggle
 
-[Open Unfake in Colab](https://colab.research.google.com/github/Razamindset/unfake/blob/main/notebooks/Unfake.ipynb) or upload [Unfake.ipynb](notebooks/Unfake.ipynb) directly. Choose a GPU runtime. For the private repository, add a Colab secret named `GITHUB_TOKEN` with read-only Contents access to this repository and grant the notebook access.
+1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into a Kaggle notebook. Enable a GPU accelerator and Internet access.
+2. Use **Add Input** to attach [Tiny GenImage](https://www.kaggle.com/datasets/yangsangtai/tiny-genimage).
+3. Under **Add-ons → Secrets**, add `GITHUB_TOKEN` with read-only Contents access to this private repository and enable it for the notebook.
+4. Choose **Save Version → Save & Run All**. Download the ZIP from the Output tab when the run finishes.
 
-Run the cells in order. They clone the repository, install the package, download [Tiny GenImage](https://www.kaggle.com/datasets/yangsangtai/tiny-genimage), train the model, evaluate the best checkpoint and download a ZIP. Save the ZIP before disconnecting. The notebook uses a single GPU and a batch size of 32 by default.
+The notebook clones `main` into temporary storage, imports the training and evaluation functions, and reads the attached images from `/kaggle/input`. It uses one GPU and a batch size of 32. Checkpoints, reports and the run ZIP go to `/kaggle/working/runs/`.
 
 ## Run locally
 
