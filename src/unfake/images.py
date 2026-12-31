@@ -3,7 +3,6 @@ import random
 import cv2
 import numpy as np
 import torch
-from torchvision.transforms.functional import normalize, to_tensor
 
 SIZE = 224
 
@@ -26,7 +25,7 @@ def augment(crop):
 
 
 def tensor(crop):
-    return normalize(to_tensor(crop), (0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
+    return torch.from_numpy(crop.copy()).permute(2, 0, 1)
 
 
 def prepare(image, *, training=False, quality=None, multi=False):
@@ -37,9 +36,10 @@ def prepare(image, *, training=False, quality=None, multi=False):
     # Only reflect missing borders. Resizing can erase generation artifacts.
     h, w = pixels.shape[:2]
     dy, dx = max(0, SIZE - h), max(0, SIZE - w)
-    pixels = cv2.copyMakeBorder(
-        pixels, dy // 2, dy - dy // 2, dx // 2, dx - dx // 2, cv2.BORDER_REFLECT_101
-    )
+    if dy or dx:
+        pixels = cv2.copyMakeBorder(
+            pixels, dy // 2, dy - dy // 2, dx // 2, dx - dx // 2, cv2.BORDER_REFLECT_101
+        )
     bottom, right = pixels.shape[0] - SIZE, pixels.shape[1] - SIZE
     y, x = bottom // 2, right // 2
     if training:

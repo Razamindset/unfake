@@ -4,11 +4,13 @@ Unfake trains EfficientNet-B0 to detect AI-generated images. It uses 224 × 224 
 
 ## Train on Kaggle
 
-1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into Kaggle and enable a GPU and Internet access.
+1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into Kaggle and select **GPU T4 �2** with Internet access.
 2. Attach [Tiny GenImage](https://www.kaggle.com/datasets/yangsangtai/tiny-genimage) with **Add Input**.
 3. Choose **Save Version → Save & Run All**. Download the run ZIP from the Output tab.
 
-The notebook clones this public repository, trains on one GPU and saves the checkpoint with the best validation ROC-AUC. Each run under `/kaggle/working/runs/` includes the Git revision, data split, training history, model weights, test scores and evaluation report.
+The notebook clones this public repository, uses all visible GPUs and saves the checkpoint with the best validation ROC-AUC. Each run under `/kaggle/working/runs/` includes the Git revision, data split, training history, model weights, test scores and evaluation report.
+
+The default batch is 128 images per GPU (256 total on two T4s), with four loader workers per active data loader. Reduce `per_gpu` to 64 if you run out of GPU memory. Five-crop evaluation automatically uses fewer images per batch. The progress bars show batch speed and estimated time remaining.
 
 ## How it works
 

@@ -9,25 +9,22 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
     roc_auc_score,
 )
-from torch.utils.data import DataLoader
+from tqdm.auto import tqdm
 
-from .dataset import Images, split_data
-from .model import NATIVE, load_model
+from .dataset import make_loader, split_data
+from .model import NATIVE, load_model, parallelize
 
 
 @torch.inference_mode()
-def predict(model, loader, device, phase="Validation"):
+def predict(model, loader, phase="Validation"):
     model.eval()
     labels, scores = [], []
-    batches = len(loader)
-    for step, (images, target) in enumerate(loader, 1):
+    for images, target in tqdm(loader, desc=phase, unit="batch", mininterval=1):
         # Average probabilities across crops, never across different images.
         batch = len(images)
-        logits = model(images.reshape(-1, *images.shape[-3:]).to(device))
+        logits = model(images.reshape(-1, *images.shape[-3:]))
         scores.extend(logits.sigmoid().view(batch, -1).mean(1).tolist())
         labels.extend(target.tolist())
-        if step == 1 or step == batches or step % max(1, batches // 4) == 0:
-            print(f"  {phase} batch {step}/{batches}", flush=True)
     return np.array(labels), np.array(scores)
 
 
@@ -58,13 +55,12 @@ def evaluate(data, output, *, batch_size=32, workers=2, stress=False):
             )
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = load_model(output / NATIVE).to(device)
+    model = parallelize(load_model(output / NATIVE), device)
 
     def run(name, **options):
-        dataset = Images(splits[name], **options)
-        loader = DataLoader(dataset, batch_size=batch_size, num_workers=workers)
+        loader = make_loader(splits[name], batch_size, workers, device, **options)
         phase = f"{name} (five crops)" if options.get("multi") else name
-        return predict(model, loader, device, phase)
+        return predict(model, loader, phase)
 
     report = {}
     for name in ("seen", "midjourney"):

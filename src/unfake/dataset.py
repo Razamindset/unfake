@@ -1,8 +1,9 @@
 from pathlib import Path
 
+import cv2
 from PIL import Image
 from sklearn.model_selection import train_test_split
-from torch.utils.data import Dataset
+from torch.utils.data import DataLoader, Dataset
 
 from .images import prepare
 
@@ -47,6 +48,26 @@ def split_data(root: Path):
         "seen": test,
         "midjourney": unseen,
     }
+
+
+def init_worker(worker_id):
+    # Avoid competing OpenCV thread pools in the loader processes.
+    cv2.setNumThreads(1)
+
+
+def make_loader(rows, batch_size, workers, device, *, reuse=False, **options):
+    # Keep the number of crops per forward pass bounded during five-crop tests.
+    if options.get("multi"):
+        batch_size = max(1, batch_size // 5)
+    return DataLoader(
+        Images(rows, **options),
+        batch_size=batch_size,
+        shuffle=options.get("training", False),
+        num_workers=workers,
+        worker_init_fn=init_worker,
+        persistent_workers=reuse and workers > 0,
+        pin_memory=device == "cuda",
+    )
 
 
 class Images(Dataset):
