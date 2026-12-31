@@ -16,15 +16,18 @@ from .model import NATIVE, load_model
 
 
 @torch.inference_mode()
-def predict(model, loader, device):
+def predict(model, loader, device, phase="Validation"):
     model.eval()
     labels, scores = [], []
-    for images, target in loader:
+    batches = len(loader)
+    for step, (images, target) in enumerate(loader, 1):
         # Average probabilities across crops, never across different images.
         batch = len(images)
         logits = model(images.reshape(-1, *images.shape[-3:]).to(device))
         scores.extend(logits.sigmoid().view(batch, -1).mean(1).tolist())
         labels.extend(target.tolist())
+        if step == 1 or step == batches or step % max(1, batches // 4) == 0:
+            print(f"  {phase} batch {step}/{batches}", flush=True)
     return np.array(labels), np.array(scores)
 
 
@@ -60,7 +63,8 @@ def evaluate(data, output, *, batch_size=32, workers=2, stress=False):
     def run(name, **options):
         dataset = Images(splits[name], **options)
         loader = DataLoader(dataset, batch_size=batch_size, num_workers=workers)
-        return predict(model, loader, device)
+        phase = f"{name} (five crops)" if options.get("multi") else name
+        return predict(model, loader, device, phase)
 
     report = {}
     for name in ("seen", "midjourney"):

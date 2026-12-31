@@ -21,7 +21,7 @@ def test_native_crop():
     assert prepare(Image.new("L", (19, 37))).shape == center.shape
 
 
-def test_training_and_evaluation(tmp_path, monkeypatch):
+def test_training_and_evaluation(tmp_path, monkeypatch, capsys):
     torch.set_num_threads(2)
     data, run = tmp_path / "data", tmp_path / "run"
     for generator in ("imagenet_adm", "imagenet_midjourney"):
@@ -33,7 +33,12 @@ def test_training_and_evaluation(tmp_path, monkeypatch):
 
     # Exercise both stages with the real architecture and no network downloads.
     monkeypatch.setattr(train, "UnfakeModel", lambda pretrained: UnfakeModel())
-    history = train.train(data, run, workers=0, warmup=1, epochs=1)
+    history = train.train(data, run, batch_size=8, workers=0, warmup=1, epochs=1)
+    logs = capsys.readouterr().out
+    assert logs.index("Batch 1/2") < logs.index("Batch 2/2") < logs.index("Validating")
+    assert "Validation batch 1/1" in logs
+    assert "Saved best checkpoint" in logs
+    assert "Fine-tune epoch 1/1" in logs
     assert len(history) == 2
     splits = json.loads((run / "splits.json").read_text())
     assert [len(rows) for rows in splits.values()] == [15, 3, 2, 2]
