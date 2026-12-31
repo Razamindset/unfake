@@ -19,8 +19,6 @@ button { background: #5641d8; color: white; border: 0; font: 600 16px "Segoe UI"
 button:hover { background: #4030a7; }
 button:disabled { opacity: .55; cursor: wait; }
 #choose.secondary { color: #43329b; background: #e3dffd; }
-img { max-width: 95%; max-height: 280px; border-radius: 10px; }
-#result:not(:empty) { margin: 14px auto 0; max-width: 42ch; }
 details { text-align: left; border-top: 1px solid #dedfeb; padding: 20px 0; font-size: 16px; }
 summary { cursor: pointer; font-weight: 600; }
 @media(max-width: 540px) {
@@ -29,3 +27,26 @@ summary { cursor: pointer; font-weight: 600; }
   button { padding: 14px; }
   #drop { padding: 24px 8px; }
 }
+
+[hidden] { display: none !important; }
+#drop.loaded { background: white; border: 1px solid #dadce9; padding: 20px; }
+#viewer { position: relative; width: fit-content; max-width: 100%; margin: auto; overflow: hidden; border-radius: 10px; }
+#viewer img { display: block; max-width: 100%; max-height: min(46vh, 480px); }
+canvas, #outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#outline { box-shadow: inset 0 0 0 3px white, inset 0 0 0 5px #171428, 0 0 0 1px #171428; }
+#result:not(:empty) { margin: 0 auto 16px; max-width: 52ch; font-size: 15px; color: #555974; }
+#result h2 { color: #1e2036; margin: 0; font-size: 26px; }
+#controls { max-width: 460px; margin: 15px auto 0; }
+.tools, .tools label, .legend { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tools { font-size: 15px; font-weight: 600; }
+input { accent-color: #5946dc; margin: 0; cursor: pointer; }
+#show { width: 17px; height: 17px; }
+#opacity { width: min(28vw, 150px); }
+.legend { margin-top: 10px; font-size: 14px; color: #555974; }
+.legend i { flex: 1; height: 9px; border-radius: 6px; background: linear-gradient(90deg,#1460f5,#16dfef,#36f514,#f5e214,#f51414); }
+#peak { margin: 12px 0 6px; padding: 6px 10px; color: #4634ad; background: #f3f1ff; font-size: 14px; }
+#peak[aria-pressed=true] { color: white; background: #5641d8; }
+#caption { display: block; }
+main:has(.loaded) { margin-top: 24px; }
+main:has(.loaded) h1 { font-size: 32px; }
+main:has(.loaded) > p:first-of-type { display: none; }

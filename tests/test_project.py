@@ -102,7 +102,7 @@ def test_resume_mid_finetune(tmp_path, monkeypatch):
     monkeypatch.setattr(
         train, "split_data", lambda root: {"train": rows, "validation": rows}
     )
-    options = dict(workers=0, warmup=1, epochs=2)
+    options = {"workers": 0, "warmup": 1, "epochs": 2}
     expected = train.train(data, tmp_path / "full", **options)
     original = train.train_epoch
 

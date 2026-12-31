@@ -15,9 +15,25 @@ python -m uvicorn unfake.api:app
 
 Open [Unfake](http://127.0.0.1:8000). The page checks for missing weights automatically. Choose a still image and select **Analyze image**. The model uses the center crop and a 0.5 cutoff. Uploads stay in memory.
 
+### Explore the heatmap
+
+The center crop determines the label. The heatmap averages scores from overlapping 224 × 224 crops at each location. Red indicates higher scores and blue indicates lower ones. Adjust opacity or select **Show highest crop** to inspect the strongest individual response.
+
+The scan uses at most 100 windows. When the long side exceeds 1,800 pixels, only the map uses a smaller copy. Images that fit inside one crop receive just the center prediction. A high regional score does not establish that an edit occurred. The model has not been validated against pixel-level edit masks.
+
+### Evaluation on Tiny GenImage
+
+| Test set | Images | Accuracy | ROC-AUC | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Six familiar generators | 3,000 | 94.63% | 0.9876 | 93.28% | 96.20% |
+| Midjourney, center | 5,000 | 83.12% | 0.9219 | 90.67% | 73.84% |
+| Midjourney, five crops | 5,000 | 83.38% | 0.9571 | 93.71% | 71.56% |
+
+The [Kaggle run](https://www.kaggle.com/code/razamindset/unfake-training) held out Midjourney. These metrics measure image classification. The five-crop test averages the corners and center into one score, separately from the sliding-window visualization.
+
 ## Train on Kaggle
 
-1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into Kaggle and select **GPU T4 �2** with Internet access.
+1. Import [Unfake.ipynb](notebooks/Unfake.ipynb) into Kaggle and select **GPU T4 ×2** with Internet access.
 2. Attach [Tiny GenImage](https://www.kaggle.com/datasets/yangsangtai/tiny-genimage) with **Add Input**.
 3. Choose **Save Version → Save & Run All**. Download the run ZIP from the Output tab.
 
@@ -38,6 +54,8 @@ Save `latest.pt` outside the Kaggle session before shutting it down. For a new s
 - [model.py](src/unfake/model.py) defines the binary classifier. Real images use label 0 and AI images use 1.
 - [train.py](src/unfake/train.py) trains the classifier for three epochs, then fine-tunes the full model for up to ten epochs.
 - [evaluate.py](src/unfake/evaluate.py) reports results by generator. Set `stress=False` in the notebook to skip JPEG and five-crop tests.
+- [heatmap.py](src/unfake/heatmap.py) scores overlapping regions for the optional map.
+- [api.py](src/unfake/api.py) serves the interface and accepts raw image bytes at `POST /predict?heatmap=true`.
 
 ## Run tests locally
 

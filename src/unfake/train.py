@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from tqdm import tqdm
 
-from .checkpoint import load_run, save_run, atomic_save
+from .checkpoint import atomic_save, load_run, save_run
 from .dataset import make_loader, split_data
 from .evaluate import metrics, predict
 from .model import NATIVE, UnfakeModel, parallelize

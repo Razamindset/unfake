@@ -7,9 +7,10 @@ from threading import Lock
 import torch
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
+from .heatmap import scan
 from .images import prepare
 from .model import NATIVE, load_model
 
@@ -53,7 +54,7 @@ def health():
 
 
 @torch.inference_mode()
-def score(data):
+def score(data, heatmap=False):
     model = get_model()
     try:
         with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
@@ -65,22 +66,27 @@ def score(data):
                 )
             if getattr(image, "is_animated", False):
                 raise HTTPException(422, "Choose a still image.")
-            tensor = prepare(image)
+            # Match the orientation used by browser previews, including phone photos.
+            photo = ImageOps.exif_transpose(image)
+            tensor = prepare(photo)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise HTTPException(422, "Choose a valid JPEG, PNG or WebP image.") from None
 
     logit = model(tensor.unsqueeze(0))
-    return {"ai_score": logit.sigmoid().item()}
+    result = {"ai_score": logit.sigmoid().item()}
+    if heatmap:
+        result["heatmap"] = scan(model, photo)
+    return result
 
 
 @app.post("/predict")
-async def predict(request: Request):
+async def predict(request: Request, heatmap: bool = False):
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_BYTES:
             raise HTTPException(413, "Choose a file up to 10 MiB.")
         data.extend(chunk)
-    return await run_in_threadpool(score, data)
+    return await run_in_threadpool(score, data, heatmap)
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).with_name("web"), html=True))

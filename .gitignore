@@ -25,3 +25,9 @@ checkpoints/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local submission files and build caches
+output/
+tmp/
+.pytest_cache/
+.ruff_cache/
